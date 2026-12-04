@@ -703,6 +703,7 @@ def _create_gltf_structure(
 
     # store materials as {hash : index} to avoid duplicates
     mat_hashes = {}
+    material_ids = {}
     # store data from geometries
     buffer_items = IndexedDict()
 
@@ -722,6 +723,7 @@ def _create_gltf_structure(
                 include_normals=include_normals,
                 unitize_normals=unitize_normals,
                 mat_hashes=mat_hashes,
+                material_ids=material_ids,
                 extension_webp=extension_webp,
                 extension_draco=extension_draco,
             )
@@ -798,6 +800,7 @@ def _append_mesh(
     include_normals: bool | None,
     unitize_normals: bool,
     mat_hashes: dict,
+    material_ids: dict,
     extension_webp: bool,
     extension_draco: bool = False,
 ):
@@ -821,6 +824,8 @@ def _append_mesh(
       Transform normals into unit vectors.
       May be undesirable but will fail validators without this.
 
+    material_ids : dict
+      Material object identities and their indices for this export.
     mat_hashes : dict
       Which materials have already been added
     extension_webp : bool
@@ -927,13 +932,19 @@ def _append_mesh(
 
     if hasattr(mesh.visual, "material"):
         # append the material and then set from returned index
-        current_material = _append_material(
-            mat=mesh.visual.material,
-            tree=tree,
-            buffer_items=buffer_items,
-            mat_hashes=mat_hashes,
-            extension_webp=extension_webp,
-        )
+        material = mesh.visual.material
+        identity = id(material)
+        if identity not in material_ids:
+            index = _append_material(
+                mat=material,
+                tree=tree,
+                buffer_items=buffer_items,
+                mat_hashes=mat_hashes,
+                extension_webp=extension_webp,
+            )
+            # Keep the object alive for the lifetime of the identity cache.
+            material_ids[identity] = (material, index)
+        current_material = material_ids[identity][1]
 
         # if mesh has UV coordinates defined export them
         has_uv = (
